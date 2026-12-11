@@ -2,11 +2,15 @@ name: "base:ffmpeg-macos"
 
 # Builds ffmpeg + ffprobe for Apple Silicon (arm64) only.
 #
+# The package bundles Homebrew dylibs, and Homebrew bottles are built for the
+# runner's macOS. So the runner version is the minimum macOS the package runs
+# on (macos-15: macOS 15), whatever -mmacosx-version-min says.
+#
 # x86_64 was dropped because GitHub's macos-13 (Intel) runner pool is heavily
 # congested and Intel macOS is being phased out — jobs queued for hours
 # waiting for an Intel runner. To re-enable, restore the matrix include for
-# arch:x86_64 + runner:macos-13 and the universal lipo job at the bottom of
-# this file (see git history for the full version).
+# arch:x86_64 + runner:macos-15-intel (macos-13 is retired) and the universal
+# lipo job at the bottom of this file (see git history for the full version).
 
 on:
   workflow_dispatch:
@@ -34,7 +38,7 @@ on:
 jobs:
   build:
     name: build (arm64)
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.0.1' }}
       ARCH: arm64
@@ -51,7 +55,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-macos-14-v1
+          key: brew-macos-15-v1
 
       - name: Cache ffmpeg source tarball
         uses: actions/cache@v4
