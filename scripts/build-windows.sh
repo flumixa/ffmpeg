@@ -40,7 +40,6 @@ PACMAN_TOOLS=(
   mingw-w64-x86_64-toolchain
   mingw-w64-x86_64-pkgconf
   mingw-w64-x86_64-nasm
-  mingw-w64-x86_64-yasm
   mingw-w64-x86_64-cmake
 )
 # Static deps from MSYS2/MinGW64 repos. MSYS2 ships static (.a) variants of
