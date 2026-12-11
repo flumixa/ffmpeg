@@ -17,14 +17,17 @@ jobs:
             os: alpine
             os_version: "3.20"
             platforms: linux/arm64, linux/arm/v7
+    env:
+      # Floating tag, rewritten by every release. The per-release tag extends it (scripts/image-build-meta.sh).
+      IMAGE_TAG: sharapov/flumixa-base:ffmpeg${{ matrix.ffmpeg_version }}-rpi-${{ matrix.os }}${{ matrix.os_version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set build metadata
-        run: |
-          echo "BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_ENV
-          echo "BUILD_COMMIT=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
+        run: bash scripts/image-build-meta.sh
+        env:
+          FFMPEG_VERSION: ${{ matrix.ffmpeg_version }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@master
@@ -36,7 +39,8 @@ jobs:
         uses: docker/setup-buildx-action@master
 
       - name: Login to DockerHub
-        if: github.event_name != 'pull_request'
+        # Only a tag push publishes; workflow_dispatch is a test build.
+        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
@@ -54,7 +58,9 @@ jobs:
             BUILD_COMMIT=${{ env.BUILD_COMMIT }}
             FFMPEG_VERSION=${{ matrix.ffmpeg_version }}
           platforms: ${{ matrix.platforms }}
-          push: true
+          push: ${{ github.event_name == 'push' }}
+          # RELEASE_TAG is unset on workflow_dispatch; the empty line is skipped.
+          # No ffmpeg-*-latest tag: those are published from the 8.0 branch only.
           tags: |
-            sharapov/flumixa-base:ffmpeg${{ matrix.ffmpeg_version }}-rpi-${{ matrix.os }}${{ matrix.os_version }}
-            sharapov/flumixa-base:ffmpeg-rpi-latest
+            ${{ env.IMAGE_TAG }}
+            ${{ env.RELEASE_TAG }}

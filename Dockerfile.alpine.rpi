@@ -44,7 +44,6 @@ RUN apk add -U \
   lame-dev \
   opus-dev \
   libvorbis-dev \
-  fdk-aac-dev \
   dav1d-dev \
   rav1e-dev \
   aom-dev \
@@ -66,13 +65,11 @@ RUN echo $uname
 RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   apkArch="$(apk --print-arch)" && if [ $apkArch != "aarch64" ]; then MMAL_SUPPORT="--enable-mmal"; fi && \
   apkArch="$(apk --print-arch)" && if [ $apkArch != "aarch64" ]; then OMX_SUPPORT="--enable-omx --enable-omx-rpi"; fi && \
-  patch -p1 < /contrib/ffmpeg-jsonstats.patch && \
-  patch -p1 < /contrib/ffmpeg-hls.patch && \
+  while read -r p; do patch -p1 < "/contrib/$p" || exit 1; done < /contrib/series && \
   ./configure \
   --extra-version="flumixa-${BUILD_COMMIT}-${BUILD_DATE}" \
   --prefix="${SRC}" \
   --extra-libs="-lpthread -lxml2 -lm -lsupc++ -lstdc++ -lssl -lcrypto -lz -lc -ldl" \
-  --enable-nonfree \
   --enable-gpl \
   --enable-version3 \
   --enable-postproc \
@@ -93,7 +90,6 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   --enable-libmp3lame \
   --enable-libopus \
   --enable-libvorbis \
-  --enable-libfdk-aac \
   --enable-libdav1d \
   --enable-librav1e \
   --enable-libaom \
@@ -104,6 +100,15 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   make -j$(nproc) && \
   make install
 
+# Licence and where to get the corresponding source (GPL version 3), see /usr/share/licenses/ffmpeg.
+RUN --mount=type=bind,source=scripts,target=/scripts \
+  mkdir -p /licenses && \
+  cp /dist/ffmpeg-${FFMPEG_VERSION}/COPYING.GPLv3 /licenses/ && \
+  sh /scripts/linked-packages.sh /usr/bin/ffmpeg > /tmp/packages && \
+  { echo "Alpine packages, shared libraries copied into this image" && \
+    echo "(sources: https://gitlab.alpinelinux.org/alpine/aports):" && \
+    cat /tmp/packages; } | sh /scripts/source-info.sh /licenses/SOURCE.txt
+
 # export shared ffmpeg libs
 RUN mkdir -p /ffmpeg/lib && \
   ldd /usr/bin/ffmpeg | grep -o -e '/usr/lib/[^ ]*' | xargs -I % cp -v % /ffmpeg/lib
@@ -112,6 +117,12 @@ FROM $BUILD_IMAGE AS final
 
 COPY --from=builder /usr/bin/ffmpeg /usr/bin/ffmpeg
 COPY --from=builder /ffmpeg/lib/* /usr/lib/
+
+ARG BUILD_COMMIT=unknown
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later" \
+  org.opencontainers.image.source="https://github.com/flumixa/ffmpeg" \
+  org.opencontainers.image.revision="${BUILD_COMMIT}"
+COPY --from=builder /licenses /usr/share/licenses/ffmpeg
 
 RUN apk add --no-cache \
   ttf-dejavu \
@@ -123,6 +134,10 @@ RUN apk add --no-cache \
   raspberrypi-userland && \
   echo "/opt/vc/lib:/usr/local/lib:/usr/lib:/lib" > /etc/ld-musl-armhf.path && \
   ffmpeg -buildconf
+
+# Refuse to publish a build that is not GPL version 3 or lacks what Flumixa needs.
+RUN --mount=type=bind,source=scripts/check-build.sh,target=/tmp/check-build.sh \
+  sh /tmp/check-build.sh ffmpeg
 
 WORKDIR /tmp
 ENTRYPOINT ["/usr/bin/ffmpeg"]
