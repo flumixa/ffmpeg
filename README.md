@@ -34,12 +34,17 @@ _Additional information can be found in the Dockerfiles._
 
 ## Images and Platforms:
 
-| Dockerimage                                          | OS           | Plattform                                | GPU                                         |
-|------------------------------------------------------|--------------|------------------------------------------|---------------------------------------------|
-| docker.io/sharapov/flumixa-base:ffmpeg-latest        | Alpine 3.21  | linux/amd64, linux/arm64, linux/arm/v7   | -                                           |
-| docker.io/sharapov/flumixa-base:ffmpeg-rpi-latest    | Alpine 3.21  | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/OMX/V4L2-M2M (32bit), V4L2-M2M (64bit) |
-| docker.io/sharapov/flumixa-base:ffmpeg-cuda12-latest | Ubuntu 24.04 | linux/amd64                              | Nvidia Cuda                                 |
-| docker.io/sharapov/flumixa-base:ffmpeg-vaapi-latest  | Ubuntu 24.04 | linux/amd64                              | Intel VAAPI                                 |
+| Dockerimage                                                         | OS           | Plattform                                | GPU                                         |
+|---------------------------------------------------------------------|--------------|------------------------------------------|---------------------------------------------|
+| docker.io/sharapov/flumixa-base:ffmpeg7.1.1-alpine3.21              | Alpine 3.21  | linux/amd64, linux/arm64, linux/arm/v7   | -                                           |
+| docker.io/sharapov/flumixa-base:ffmpeg7.1.1-rpi-alpine3.21          | Alpine 3.21  | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/OMX/V4L2-M2M (32bit), V4L2-M2M (64bit) |
+| docker.io/sharapov/flumixa-base:ffmpeg7.1.1-cuda-ubuntu24.04-cuda12 | Ubuntu 24.04 | linux/amd64                              | Nvidia Cuda                                 |
+| docker.io/sharapov/flumixa-base:ffmpeg7.1.1-vaapi-ubuntu24.04       | Ubuntu 24.04 | linux/amd64                              | Intel VAAPI                                 |
+
+These tags are rewritten by every release of this branch. To pin a build, use its per-release tag,
+which is never rewritten: the tag plus the release name, e.g. `ffmpeg7.1.1-alpine3.21-flumixa-1` for release
+`v7.1.1-flumixa-1`. Add the digest (`tag@sha256:…`) to be fully safe. The `ffmpeg-*-latest` tags
+are published from the 8.0 branch only.
 
 More tags: https://hub.docker.com/repository/docker/sharapov/flumixa-base/general
 
@@ -57,6 +62,20 @@ Args:
 - cuda (ubuntu-ffmpeg-cuda-latest)
 - vaapi (ubuntu-ffmpeg-vaapi-latest)
 
+### Releasing
+
+Push a tag like `v7.1.1-flumixa-1` to rebuild all Docker images and publish them under the tags
+above and the per-release tag. The tag must start with `v<ffmpeg version>-`, matching the version
+the image workflows build, and its per-release image tags must not exist yet.
+
+```sh
+$ git tag v7.1.1-flumixa-1
+$ git push origin v7.1.1-flumixa-1
+```
+
+Running an image workflow (`build_base_*.yaml`) by hand is a test build: it builds every platform
+and publishes nothing.
+
 ## Known problems:
 
 The libraries are currently not compiled due to errors caused by Docker virtualization.
@@ -67,4 +86,12 @@ Please create an issue with your use case and all the requirements.
 
 ## Licence
 
-LGPL-licensed with optional components licensed under GPL. Please refer to the LICENSE file for detailed information.
+The images are distributed under the GNU General Public License version 3 or later
+([LICENSE](LICENSE)): FFmpeg is configured with `--enable-gpl --enable-version3` and linked with
+x264, x265 and other GPL libraries. Nonfree components (`--enable-nonfree`, libfdk-aac, CUDA nvcc,
+libnpp) are not compiled in; `scripts/check-build.sh` fails any build that has them.
+
+Every Docker image contains `COPYING.GPLv3` and `SOURCE.txt` under `/usr/share/licenses/ffmpeg/`.
+`SOURCE.txt` says where to get the corresponding source: the FFmpeg version, the patches from
+`contrib/` (applied in the order of `contrib/series`), the build commit and the third-party
+libraries with their versions.
