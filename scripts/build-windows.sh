@@ -8,6 +8,9 @@
 #
 # Usage:
 #   FFMPEG_VERSION=8.0.1 BUILD_COMMIT=abc123 ./scripts/build-windows.sh
+#
+# Outputs:
+#   dist/ffmpeg-${FFMPEG_VERSION}-windows-x64.zip: ffmpeg.exe, ffprobe.exe, COPYING.GPLv3, SOURCE.txt
 
 set -euo pipefail
 
@@ -32,22 +35,23 @@ if [ "${MSYSTEM:-}" != "MINGW64" ] && [ "${MSYSTEM:-}" != "UCRT64" ]; then
   exit 1
 fi
 
-# Static deps from MSYS2/MinGW64 repos. MSYS2 ships static (.a) variants of
-# all these libraries via the same package.
-PACMAN_PKGS=(
+PACMAN_TOOLS=(
   base-devel
   mingw-w64-x86_64-toolchain
   mingw-w64-x86_64-pkgconf
   mingw-w64-x86_64-nasm
   mingw-w64-x86_64-yasm
   mingw-w64-x86_64-cmake
+)
+# Static deps from MSYS2/MinGW64 repos. MSYS2 ships static (.a) variants of
+# all these libraries via the same package. SOURCE.txt lists them.
+PACMAN_LIBS=(
   mingw-w64-x86_64-x264
   mingw-w64-x86_64-x265
   mingw-w64-x86_64-libvpx
   mingw-w64-x86_64-lame
   mingw-w64-x86_64-opus
   mingw-w64-x86_64-libvorbis
-  mingw-w64-x86_64-fdk-aac
   mingw-w64-x86_64-srt
   mingw-w64-x86_64-freetype
   mingw-w64-x86_64-harfbuzz
@@ -59,7 +63,7 @@ PACMAN_PKGS=(
 )
 
 echo "==> Installing MSYS2 packages"
-pacman -S --needed --noconfirm "${PACMAN_PKGS[@]}"
+pacman -S --needed --noconfirm "${PACMAN_TOOLS[@]}" "${PACMAN_LIBS[@]}"
 
 # ---------------------------------------------------------------------------
 # 2. Download ffmpeg source and apply patches
@@ -77,9 +81,9 @@ if [ ! -d "$SRC_DIR" ]; then
   tar -xz -C "$WORK" -f "$SRC_TAR"
 
   echo "==> Applying patches"
-  ( cd "$SRC_DIR" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-jsonstats.patch" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-hls.patch" )
+  while read -r p; do
+    patch -d "$SRC_DIR" -p1 < "${REPO_ROOT}/contrib/$p"
+  done < "${REPO_ROOT}/contrib/series"
 fi
 
 # ---------------------------------------------------------------------------
@@ -99,7 +103,6 @@ cd "$SRC_DIR"
   --disable-shared \
   --enable-gpl \
   --enable-version3 \
-  --enable-nonfree \
   --enable-openssl \
   --enable-libxml2 \
   --enable-libfreetype \
@@ -111,7 +114,6 @@ cd "$SRC_DIR"
   --enable-libmp3lame \
   --enable-libopus \
   --enable-libvorbis \
-  --enable-libfdk-aac \
   --enable-libdav1d \
   --enable-libaom \
   --enable-d3d11va \
@@ -137,6 +139,16 @@ cp ffmpeg.exe ffprobe.exe "${DIST}/${PKG_NAME}/"
 
 "${DIST}/${PKG_NAME}/ffmpeg.exe"  -version > "${DIST}/${PKG_NAME}/ffmpeg.version.txt"  2>&1 || true
 "${DIST}/${PKG_NAME}/ffprobe.exe" -version > "${DIST}/${PKG_NAME}/ffprobe.version.txt" 2>&1 || true
+
+# Licence and where to get the corresponding source (GPL version 3).
+cp "${SRC_DIR}/COPYING.GPLv3" "${DIST}/${PKG_NAME}/"
+{
+  echo "MSYS2 MINGW64 packages and their dependencies, linked statically"
+  echo "(sources: https://packages.msys2.org, recipes: https://github.com/msys2/MINGW-packages):"
+  pacman -Q "${PACMAN_LIBS[@]}"
+} | sh "${REPO_ROOT}/scripts/source-info.sh" "${DIST}/${PKG_NAME}/SOURCE.txt"
+
+sh "${REPO_ROOT}/scripts/check-build.sh" "${DIST}/${PKG_NAME}/ffmpeg.exe"
 
 ( cd "$DIST" && \
   if command -v zip >/dev/null 2>&1; then

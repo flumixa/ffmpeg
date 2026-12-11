@@ -26,6 +26,8 @@ on:
       - "8.0"
     paths:
       - "scripts/build-macos.sh"
+      - "scripts/check-build.sh"
+      - "scripts/source-info.sh"
       - ".github/workflows/build_macos.yaml"
       - "contrib/**"
 

@@ -38,13 +38,18 @@ _Additional information can be found in the Dockerfiles._
 
 ### Linux (Docker images)
 
-| Dockerimage                                          | OS            | Plattform                                | GPU                                         |
-|------------------------------------------------------|---------------|------------------------------------------|---------------------------------------------|
-| docker.io/sharapov/flumixa-base:ffmpeg-latest        | Alpine 3.23.2 | linux/amd64, linux/arm64, linux/arm/v7   | -                                           |
-| docker.io/sharapov/flumixa-base:ffmpeg-rpi-latest    | Alpine 3.23.2 | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/OMX/V4L2-M2M (32bit), V4L2-M2M (64bit) |
-| docker.io/sharapov/flumixa-base:ffmpeg-cuda12-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
-| docker.io/sharapov/flumixa-base:ffmpeg-cuda13-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
-| docker.io/sharapov/flumixa-base:ffmpeg-vaapi-latest  | Ubuntu 24.04  | linux/amd64                              | Intel VAAPI                                 |
+| Dockerimage                                              | OS            | Plattform                                | GPU                                         |
+|----------------------------------------------------------|---------------|------------------------------------------|---------------------------------------------|
+| docker.io/sharapov/flumixa-base:ffmpeg-latest            | Alpine 3.23.2 | linux/amd64, linux/arm64, linux/arm/v7   | -                                           |
+| docker.io/sharapov/flumixa-base:ffmpeg-rpi-latest        | Alpine 3.23.2 | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/OMX/V4L2-M2M (32bit), V4L2-M2M (64bit) |
+| docker.io/sharapov/flumixa-base:ffmpeg-cuda12.9.1-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
+| docker.io/sharapov/flumixa-base:ffmpeg-cuda13.1.0-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
+| docker.io/sharapov/flumixa-base:ffmpeg-vaapi-latest      | Ubuntu 24.04  | linux/amd64                              | Intel VAAPI                                 |
+
+These tags, and the versioned ones like `ffmpeg8.0.1-alpine3.23.2`, are rewritten by every release.
+To pin a build, use its per-release tag, which is never rewritten: the versioned tag plus the
+release name, e.g. `ffmpeg8.0.1-alpine3.23.2-flumixa-6` for release `v8.0.1-flumixa-6`
+(published from `v8.0.1-flumixa-6` on). Add the digest (`tag@sha256:…`) to be fully safe.
 
 More tags: https://hub.docker.com/repository/docker/sharapov/flumixa-base/general
 
@@ -78,16 +83,22 @@ Args:
 - macos (native build, run on macOS host with Homebrew)
 - windows (native build, run inside MSYS2 MINGW64 shell)
 
-### Releasing macOS / Windows binaries
+### Releasing
 
 Push a tag like `v8.0.1-flumixa-1` to trigger the release workflow,
-which runs the macOS (arm64 + x86_64 + universal) and Windows (x64)
-builds in parallel and publishes the artifacts to a GitHub Release.
+which runs the macOS, Windows and Linux builds in parallel and publishes
+the artifacts to a GitHub Release. The same tag rebuilds all Docker images
+and publishes them under the floating tags and the per-release tag (see above).
+The tag must start with `v<ffmpeg version>-`, matching the version the image
+workflows build, and its per-release image tags must not exist yet.
 
 ```sh
 $ git tag v8.0.1-flumixa-1
 $ git push origin v8.0.1-flumixa-1
 ```
+
+Running an image workflow (`build_base_*.yaml`) by hand is a test build: it builds
+every platform and publishes nothing.
 
 ## Known problems:
 
@@ -99,4 +110,14 @@ Please create an issue with your use case and all the requirements.
 
 ## Licence
 
-LGPL-licensed with optional components licensed under GPL. Please refer to the LICENSE file for detailed information.
+The builds are distributed under the GNU General Public License version 3 or later
+([LICENSE](LICENSE)): FFmpeg is configured with `--enable-gpl --enable-version3` and linked with
+x264, x265 and other GPL libraries. Nonfree components (`--enable-nonfree`, libfdk-aac, CUDA nvcc,
+libnpp) are not compiled in; `scripts/check-build.sh` fails any build that has them.
+
+Every release archive, and every Docker image under `/usr/share/licenses/ffmpeg/`, contains
+`COPYING.GPLv3` and `SOURCE.txt`, which says where to get the corresponding source: the FFmpeg
+version, the patches from `contrib/` (applied in the order of `contrib/series`), the build commit
+and the third-party libraries with their versions. Each GitHub Release also carries
+`ffmpeg-<version>-flumixa-src.tar.gz`, the FFmpeg source with the patches applied
+(`scripts/make-source-archive.sh`).
