@@ -23,6 +23,7 @@
 #   dist/ffmpeg-${FFMPEG_VERSION}-linux-amd64.tar.gz
 #   dist/ffmpeg-${FFMPEG_VERSION}-linux-amd64/ffmpeg
 #   dist/ffmpeg-${FFMPEG_VERSION}-linux-amd64/ffprobe
+#   dist/ffmpeg-${FFMPEG_VERSION}-linux-amd64/COPYING.GPLv3, SOURCE.txt
 
 set -euo pipefail
 
@@ -46,20 +47,24 @@ echo "==> Installing apt build dependencies"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends \
-  autoconf automake bash binutils build-essential cmake coreutils \
-  curl ca-certificates diffutils file g++ gcc git libtool make nasm \
-  patch pkg-config tar yasm \
-  zlib1g-dev libbz2-dev libssl-dev \
-  libfreetype-dev libharfbuzz-dev libxml2-dev \
-  libsrt-openssl-dev \
-  libx264-dev libx265-dev \
-  libvpx-dev \
-  libmp3lame-dev libopus-dev libvorbis-dev libogg-dev \
-  libfdk-aac-dev \
-  libdav1d-dev libaom-dev \
-  libxcb1-dev \
+APT_TOOLS=(
+  autoconf automake bash binutils build-essential cmake coreutils
+  curl ca-certificates diffutils file g++ gcc git libtool make nasm
+  patch pkg-config tar yasm
+)
+# Libraries linked statically into ffmpeg; SOURCE.txt lists them.
+APT_LIBS=(
+  zlib1g-dev libbz2-dev libssl-dev
+  libfreetype-dev libharfbuzz-dev libxml2-dev
+  libsrt-openssl-dev
+  libx264-dev libx265-dev
+  libvpx-dev
+  libmp3lame-dev libopus-dev libvorbis-dev libogg-dev
+  libdav1d-dev libaom-dev
+  libxcb1-dev
   libbrotli-dev
+)
+apt-get install -y --no-install-recommends "${APT_TOOLS[@]}" "${APT_LIBS[@]}"
 
 # ---------------------------------------------------------------------------
 # 2. Download ffmpeg source and apply patches
@@ -77,9 +82,9 @@ if [ ! -d "$SRC_DIR" ]; then
   tar -xz -C "$WORK" -f "$SRC_TAR"
 
   echo "==> Applying patches"
-  ( cd "$SRC_DIR" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-jsonstats.patch" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-hls.patch" )
+  while read -r p; do
+    patch -d "$SRC_DIR" -p1 < "${REPO_ROOT}/contrib/$p"
+  done < "${REPO_ROOT}/contrib/series"
 fi
 
 # ---------------------------------------------------------------------------
@@ -110,7 +115,6 @@ cd "$SRC_DIR"
   --disable-shared \
   --enable-gpl \
   --enable-version3 \
-  --enable-nonfree \
   --enable-openssl \
   --enable-libxml2 \
   --enable-libfreetype \
@@ -122,7 +126,6 @@ cd "$SRC_DIR"
   --enable-libmp3lame \
   --enable-libopus \
   --enable-libvorbis \
-  --enable-libfdk-aac \
   --enable-libdav1d \
   --enable-libaom \
   --disable-ffplay \
@@ -148,6 +151,17 @@ cp ffmpeg ffprobe "${DIST}/${PKG_NAME}/"
 
 "${DIST}/${PKG_NAME}/ffmpeg"  -version > "${DIST}/${PKG_NAME}/ffmpeg.version.txt"  2>&1 || true
 "${DIST}/${PKG_NAME}/ffprobe" -version > "${DIST}/${PKG_NAME}/ffprobe.version.txt" 2>&1 || true
+
+# Licence and where to get the corresponding source (GPL version 3).
+cp "${SRC_DIR}/COPYING.GPLv3" "${DIST}/${PKG_NAME}/"
+{
+  echo "Ubuntu 22.04 packages and their dependencies, linked statically"
+  echo "(sources: apt-get source <source package>, https://launchpad.net/ubuntu/+source/<source package>):"
+  # shellcheck disable=SC2016 # dpkg-query format, not shell expansion
+  dpkg-query -W -f='${Package} ${Version} (source package: ${source:Package})\n' "${APT_LIBS[@]}"
+} | sh "${REPO_ROOT}/scripts/source-info.sh" "${DIST}/${PKG_NAME}/SOURCE.txt"
+
+sh "${REPO_ROOT}/scripts/check-build.sh" "${DIST}/${PKG_NAME}/ffmpeg"
 
 ( cd "$DIST" && tar -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}" )
 

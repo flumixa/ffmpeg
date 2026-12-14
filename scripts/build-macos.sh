@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build a static-ish ffmpeg binary for macOS with the same codec set and
-# patches as the Linux Alpine build (full GPL: x264, x265, fdk-aac, vpx,
+# patches as the Linux Alpine build (GPL version 3: x264, x265, vpx,
 # dav1d, aom, mp3lame, opus, vorbis, srt, freetype) plus VideoToolbox HW
 # acceleration native to macOS.
 #
@@ -17,6 +17,7 @@
 #   dist/ffmpeg-${FFMPEG_VERSION}-darwin-${ARCH}.tar.gz
 #   dist/ffmpeg-${FFMPEG_VERSION}-darwin-${ARCH}/ffmpeg
 #   dist/ffmpeg-${FFMPEG_VERSION}-darwin-${ARCH}/ffprobe
+#   dist/ffmpeg-${FFMPEG_VERSION}-darwin-${ARCH}/COPYING.GPLv3, SOURCE.txt
 
 set -euo pipefail
 
@@ -44,13 +45,14 @@ mkdir -p "$WORK" "$DIST/${PKG_NAME}"
 # ---------------------------------------------------------------------------
 echo "==> Installing Homebrew dependencies"
 
-BREW_PKGS=(
-  pkg-config nasm yasm cmake automake libtool autoconf gettext
-  x264 x265 libvpx lame opus libvorbis fdk-aac
+BREW_TOOLS=(pkg-config nasm yasm cmake automake libtool autoconf gettext)
+# Libraries ffmpeg links against; SOURCE.txt lists them with their dependencies.
+BREW_LIBS=(
+  x264 x265 libvpx lame opus libvorbis
   srt freetype openssl@3 dav1d aom libxml2 harfbuzz
 )
 
-for pkg in "${BREW_PKGS[@]}"; do
+for pkg in "${BREW_TOOLS[@]}" "${BREW_LIBS[@]}"; do
   brew list --formula "$pkg" >/dev/null 2>&1 || brew install "$pkg"
 done
 
@@ -76,9 +78,9 @@ if [ ! -d "$SRC_DIR" ]; then
   tar -xz -C "$WORK" -f "$SRC_TAR"
 
   echo "==> Applying patches"
-  ( cd "$SRC_DIR" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-jsonstats.patch" && \
-    patch -p1 < "${REPO_ROOT}/contrib/ffmpeg-hls.patch" )
+  while read -r p; do
+    patch -d "$SRC_DIR" -p1 < "${REPO_ROOT}/contrib/$p"
+  done < "${REPO_ROOT}/contrib/series"
 fi
 
 # ---------------------------------------------------------------------------
@@ -89,7 +91,7 @@ echo "==> Configuring (${ARCH})"
 cd "$SRC_DIR"
 
 # Apple's clang doesn't search Homebrew's prefix by default — pass it
-# explicitly so ffmpeg's configure can find headers/libs (e.g. lame, fdk-aac)
+# explicitly so ffmpeg's configure can find headers/libs (e.g. lame)
 # that don't ship pkg-config descriptors.
 CFLAGS="-arch ${ARCH} -mmacosx-version-min=11.0 -O2 -I${BREW_PREFIX}/include"
 LDFLAGS="-arch ${ARCH} -mmacosx-version-min=11.0 -L${BREW_PREFIX}/lib"
@@ -104,7 +106,6 @@ LDFLAGS="-arch ${ARCH} -mmacosx-version-min=11.0 -L${BREW_PREFIX}/lib"
   --disable-shared \
   --enable-gpl \
   --enable-version3 \
-  --enable-nonfree \
   --enable-openssl \
   --enable-libxml2 \
   --enable-libfreetype \
@@ -116,7 +117,6 @@ LDFLAGS="-arch ${ARCH} -mmacosx-version-min=11.0 -L${BREW_PREFIX}/lib"
   --enable-libmp3lame \
   --enable-libopus \
   --enable-libvorbis \
-  --enable-libfdk-aac \
   --enable-libdav1d \
   --enable-libaom \
   --enable-videotoolbox \
@@ -161,6 +161,18 @@ brew list dylibbundler >/dev/null 2>&1 || brew install dylibbundler
 # Print versioning info into the package for easy verification.
 "${DIST}/${PKG_NAME}/ffmpeg"  -version > "${DIST}/${PKG_NAME}/ffmpeg.version.txt"  2>&1 || true
 "${DIST}/${PKG_NAME}/ffprobe" -version > "${DIST}/${PKG_NAME}/ffprobe.version.txt" 2>&1 || true
+
+# Licence and where to get the corresponding source (GPL version 3).
+cp "${SRC_DIR}/COPYING.GPLv3" "${DIST}/${PKG_NAME}/"
+{
+  echo "Homebrew formulae and their dependencies, bundled in lib/"
+  echo "(sources: https://formulae.brew.sh/formula/<name>):"
+  # --installed: the runtime dependencies recorded when each formula was installed.
+  # shellcheck disable=SC2046 # one formula per word
+  brew list --versions $(brew deps --installed --union "${BREW_LIBS[@]}") "${BREW_LIBS[@]}" | sort -u
+} | sh "${REPO_ROOT}/scripts/source-info.sh" "${DIST}/${PKG_NAME}/SOURCE.txt"
+
+sh "${REPO_ROOT}/scripts/check-build.sh" "${DIST}/${PKG_NAME}/ffmpeg"
 
 ( cd "$DIST" && tar -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}" )
 

@@ -1,9 +1,12 @@
 name: "release"
 
 # Triggered by pushing a tag like v8.0.1-flumixa-1.
-# Runs Mac/Win builds and publishes whatever artifacts they uploaded
-# (currently macOS arm64 + Windows x64) to a GitHub Release for that tag.
-# The publish step is generic — anything *.tar.gz/*.zip from either build
+# Runs the macOS, Windows and Linux builds and publishes whatever artifacts
+# they uploaded (currently macOS arm64, Windows x64, Linux x86_64) to a
+# GitHub Release for that tag, together with the patched FFmpeg source
+# (scripts/make-source-archive.sh). The same tag also rebuilds and publishes
+# the Docker images (build_base_*.yaml).
+# The publish step is generic — anything *.tar.gz/*.zip from any build
 # job gets attached, so re-adding universal/x86_64/etc. doesn't need
 # changes here.
 
@@ -40,9 +43,30 @@ jobs:
     with:
       ffmpeg_version: ${{ github.event.inputs.ffmpeg_version || '8.0.1' }}
 
+  # Corresponding source of the binaries and images (GPL version 3): FFmpeg
+  # with the patches from contrib/series applied.
+  source:
+    name: patched source
+    runs-on: ubuntu-latest
+    env:
+      FFMPEG_VERSION: ${{ github.event.inputs.ffmpeg_version || '8.0.1' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pack source
+        run: bash scripts/make-source-archive.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ env.FFMPEG_VERSION }}-flumixa-src
+          path: dist/ffmpeg-${{ env.FFMPEG_VERSION }}-flumixa-src.tar.gz
+          retention-days: 14
+
   publish:
     name: publish release
-    needs: [build-macos, build-windows, build-linux]
+    needs: [build-macos, build-windows, build-linux, source]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

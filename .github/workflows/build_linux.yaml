@@ -24,6 +24,8 @@ on:
       - "8.0"
     paths:
       - "scripts/build-linux.sh"
+      - "scripts/check-build.sh"
+      - "scripts/source-info.sh"
       - ".github/workflows/build_linux.yaml"
       - "contrib/**"
 
