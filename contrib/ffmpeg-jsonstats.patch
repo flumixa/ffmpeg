@@ -1,15 +1,23 @@
-From 64711426e1072f86adffeb9a2d7474a85c4fd962 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Ingo Oppermann <ingo@datarhei.com>
 Date: Wed, 14 Jan 2026 14:56:43 +0100
-Subject: [PATCH v1] progress (8.0.1)
+Subject: [PATCH] progress (9.1)
 
+The 8.0.1 patch ported to FFmpeg 9.1:
+- fftools/ffmpeg_demux.h carries the 9.1 definitions of DemuxStreamGroup,
+  DemuxStream, Demuxer and DemuxThreadContext. 9.1 added stream groups and
+  the mastering display / content light flags, and moved the readrate state
+  from DemuxStream to Demuxer. dsg_from_istg() stays static in
+  ffmpeg_demux.c.
+- MuxStream in 9.1 has no ts_drop, so the added fields end the stream
+  state block without it.
 ---
  README.PROGRESS.md      | 759 +++++++++++++++++++++++++++++++++++
  fftools/Makefile        |   1 +
  fftools/ffmpeg.c        |  35 +-
  fftools/ffmpeg.h        |   1 +
- fftools/ffmpeg_demux.c  | 158 +++-----
- fftools/ffmpeg_demux.h  | 173 ++++++++
+ fftools/ffmpeg_demux.c  | 177 +++------
+ fftools/ffmpeg_demux.h  | 192 +++++++++
  fftools/ffmpeg_filter.c |   9 +-
  fftools/ffmpeg_json.c   | 857 ++++++++++++++++++++++++++++++++++++++++
  fftools/ffmpeg_json.h   |  16 +
@@ -19,7 +27,7 @@ Subject: [PATCH v1] progress (8.0.1)
  fftools/ffmpeg_sched.c  |   6 +-
  libavformat/fifo.c      |   7 +
  libavformat/tee.c       |  15 +-
- 15 files changed, 1978 insertions(+), 123 deletions(-)
+ 15 files changed, 1997 insertions(+), 142 deletions(-)
  create mode 100644 README.PROGRESS.md
  create mode 100644 fftools/ffmpeg_demux.h
  create mode 100644 fftools/ffmpeg_json.c
@@ -27,7 +35,7 @@ Subject: [PATCH v1] progress (8.0.1)
 
 diff --git a/README.PROGRESS.md b/README.PROGRESS.md
 new file mode 100644
-index 00000000..cf650df5
+index 0000000..cf650df
 --- /dev/null
 +++ b/README.PROGRESS.md
 @@ -0,0 +1,759 @@
@@ -791,7 +799,7 @@ index 00000000..cf650df5
 +}
 +```
 diff --git a/fftools/Makefile b/fftools/Makefile
-index b3c08ae5..e5635df3 100644
+index 3ffcedf..660d8bd 100644
 --- a/fftools/Makefile
 +++ b/fftools/Makefile
 @@ -21,6 +21,7 @@ OBJS-ffmpeg +=                  \
@@ -803,12 +811,12 @@ index b3c08ae5..e5635df3 100644
      fftools/sync_queue.o        \
      fftools/thread_queue.o      \
 diff --git a/fftools/ffmpeg.c b/fftools/ffmpeg.c
-index cbeefb71..68125984 100644
+index 186b549..78e8c06 100644
 --- a/fftools/ffmpeg.c
 +++ b/fftools/ffmpeg.c
-@@ -79,8 +79,11 @@
- 
- #include "cmdutils.h"
+@@ -82,8 +82,11 @@
+ #include "compat/android/binder.h"
+ #endif
  #include "ffmpeg.h"
 +#include "ffmpeg_demux.h"
 +#include "ffmpeg_mux.h"
@@ -818,7 +826,7 @@ index cbeefb71..68125984 100644
  #include "graph/graphprint.h"
  
  const char program_name[] = "ffmpeg";
-@@ -552,7 +555,7 @@ void update_benchmark(const char *fmt, ...)
+@@ -583,7 +586,7 @@ void update_benchmark(const char *fmt, ...)
      }
  }
  
@@ -827,7 +835,7 @@ index cbeefb71..68125984 100644
  {
      AVBPrint buf, buf_script;
      int64_t total_size = of_filesize(output_files[0]);
-@@ -714,6 +717,18 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+@@ -745,6 +748,18 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
      first_report = 0;
  }
  
@@ -846,7 +854,7 @@ index cbeefb71..68125984 100644
  static void print_stream_maps(void)
  {
      av_log(NULL, AV_LOG_INFO, "Stream mapping:\n");
-@@ -869,7 +884,7 @@ static int check_keyboard_interaction(int64_t cur_time)
+@@ -900,7 +915,7 @@ static int check_keyboard_interaction(int64_t cur_time)
   */
  static int transcode(Scheduler *sch)
  {
@@ -855,7 +863,7 @@ index cbeefb71..68125984 100644
      int64_t timer_start, transcode_ts = 0;
  
      print_stream_maps();
-@@ -897,6 +912,14 @@ static int transcode(Scheduler *sch)
+@@ -928,6 +943,14 @@ static int transcode(Scheduler *sch)
              if (check_keyboard_interaction(cur_time) < 0)
                  break;
  
@@ -870,7 +878,7 @@ index cbeefb71..68125984 100644
          /* dump report by using the output first video and audio streams */
          print_report(0, timer_start, cur_time, transcode_ts);
      }
-@@ -909,6 +932,12 @@ static int transcode(Scheduler *sch)
+@@ -940,6 +963,12 @@ static int transcode(Scheduler *sch)
          ret = err_merge(ret, err);
      }
  
@@ -883,7 +891,7 @@ index cbeefb71..68125984 100644
      term_exit();
  
      /* dump report by using the first video and audio streams */
-@@ -993,6 +1022,8 @@ int main(int argc, char **argv)
+@@ -1024,6 +1053,8 @@ int main(int argc, char **argv)
      if (ret < 0)
          goto finish;
  
@@ -893,10 +901,10 @@ index cbeefb71..68125984 100644
          show_usage();
          av_log(NULL, AV_LOG_WARNING, "Use -h to get full help or, even better, run 'man %s'\n", program_name);
 diff --git a/fftools/ffmpeg.h b/fftools/ffmpeg.h
-index 53f71bc0..fa4c8c1d 100644
+index f518674..cba1ecd 100644
 --- a/fftools/ffmpeg.h
 +++ b/fftools/ffmpeg.h
-@@ -730,6 +730,7 @@ extern int debug_ts;
+@@ -763,6 +763,7 @@ extern int debug_ts;
  extern int exit_on_error;
  extern int abort_on_flags;
  extern int print_stats;
@@ -905,7 +913,7 @@ index 53f71bc0..fa4c8c1d 100644
  extern int stdin_interaction;
  extern AVIOContext *progress_avio;
 diff --git a/fftools/ffmpeg_demux.c b/fftools/ffmpeg_demux.c
-index d2f0017a..f06c49fc 100644
+index 5409dcd..81d669c 100644
 --- a/fftools/ffmpeg_demux.c
 +++ b/fftools/ffmpeg_demux.c
 @@ -20,6 +20,7 @@
@@ -916,10 +924,23 @@ index d2f0017a..f06c49fc 100644
  #include "ffmpeg_sched.h"
  #include "ffmpeg_utils.h"
  
-@@ -40,120 +41,7 @@
+@@ -41,144 +42,12 @@
  
  #include "libavformat/avformat.h"
  
+-typedef struct DemuxStreamGroup {
+-    InputStreamGroup         istg;
+-
+-    // name used for logging
+-    char                     log_name[32];
+-
+-    // Temporary fields for LCEVC merging
+-    AVBitStreamFilterGraph   *graph;
+-    AVBitStreamFilterContext *lcevc[2];
+-    AVBitStreamFilterContext *sink;
+-    int graph_enabled;
+-} DemuxStreamGroup;
+-
 -typedef struct DemuxStream {
 -    InputStream              ist;
 -
@@ -948,6 +969,8 @@ index d2f0017a..f06c49fc 100644
 -    int                      autorotate;
 -    int                      apply_cropping;
 -    int                      force_display_matrix;
+-    int                      force_mastering_display;
+-    int                      force_content_light;
 -    int                      drop_changed;
 -
 -
@@ -972,16 +995,13 @@ index d2f0017a..f06c49fc 100644
 -
 -    AVBSFContext            *bsf;
 -
+-    DemuxStreamGroup       **dsg;
+-    int                      nb_dsg;
+-
 -    /* number of packets successfully read for this stream */
 -    uint64_t                 nb_packets;
 -    // combined size of all the packets read
 -    uint64_t                 data_size;
--    // latest wallclock time at which packet reading resumed after a stall - used for readrate
--    int64_t                  resume_wc;
--    // timestamp of first packet sent after the latest stall - used for readrate
--    int64_t                  resume_pts;
--    // measure of how far behind packet reading is against spceified readrate
--    int64_t                  lag;
 -} DemuxStream;
 -
 -typedef struct Demuxer {
@@ -1017,6 +1037,13 @@ index d2f0017a..f06c49fc 100644
 -    double                readrate_initial_burst;
 -    float                 readrate_catchup;
 -
+-    // latest wallclock time at which packet reading resumed after a stall - used for readrate
+-    int64_t               resume_wc;
+-    // relative timestamp of first packet sent after the latest stall - used for readrate
+-    int64_t               resume_progress;
+-    // measure of how far behind packet reading is against spceified readrate
+-    int64_t               lag;
+-
 -    Scheduler            *sch;
 -
 -    AVPacket             *pkt_heartbeat;
@@ -1033,12 +1060,17 @@ index d2f0017a..f06c49fc 100644
 -    AVPacket *pkt_bsf;
 -} DemuxThreadContext;
 -
+ static DemuxStreamGroup *dsg_from_istg(InputStreamGroup *istg)
+ {
+     return (DemuxStreamGroup*)istg;
+ }
+ 
 -static DemuxStream *ds_from_ist(InputStream *ist)
 +DemuxStream *ds_from_ist(InputStream *ist)
  {
      return (DemuxStream*)ist;
  }
-@@ -482,6 +370,48 @@ static int input_packet_process(Demuxer *d, AVPacket *pkt, unsigned *send_flags)
+@@ -507,6 +376,48 @@ static int input_packet_process(Demuxer *d, AVPacket *pkt, unsigned *send_flags)
      ds->data_size += pkt->size;
      ds->nb_packets++;
  
@@ -1089,10 +1121,10 @@ index d2f0017a..f06c49fc 100644
      if (debug_ts) {
 diff --git a/fftools/ffmpeg_demux.h b/fftools/ffmpeg_demux.h
 new file mode 100644
-index 00000000..7c45f139
+index 0000000..7c78e8c
 --- /dev/null
 +++ b/fftools/ffmpeg_demux.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,192 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -1137,6 +1169,19 @@ index 00000000..7c45f139
 +
 +#include "libavformat/avformat.h"
 +
++typedef struct DemuxStreamGroup {
++    InputStreamGroup         istg;
++
++    // name used for logging
++    char                     log_name[32];
++
++    // Temporary fields for LCEVC merging
++    AVBitStreamFilterGraph   *graph;
++    AVBitStreamFilterContext *lcevc[2];
++    AVBitStreamFilterContext *sink;
++    int graph_enabled;
++} DemuxStreamGroup;
++
 +typedef struct DemuxStream {
 +    InputStream              ist;
 +
@@ -1165,6 +1210,8 @@ index 00000000..7c45f139
 +    int                      autorotate;
 +    int                      apply_cropping;
 +    int                      force_display_matrix;
++    int                      force_mastering_display;
++    int                      force_content_light;
 +    int                      drop_changed;
 +
 +
@@ -1189,16 +1236,13 @@ index 00000000..7c45f139
 +
 +    AVBSFContext            *bsf;
 +
++    DemuxStreamGroup       **dsg;
++    int                      nb_dsg;
++
 +    /* number of packets successfully read for this stream */
 +    uint64_t                 nb_packets;
 +    // combined size of all the packets read
 +    uint64_t                 data_size;
-+    // latest wallclock time at which packet reading resumed after a stall - used for readrate
-+    int64_t                  resume_wc;
-+    // timestamp of first packet sent after the latest stall - used for readrate
-+    int64_t                  resume_pts;
-+    // measure of how far behind packet reading is against spceified readrate
-+    int64_t                  lag;
 +
 +    // Added by progress patch
 +    uint64_t nb_keyframes;
@@ -1242,6 +1286,13 @@ index 00000000..7c45f139
 +    double                readrate_initial_burst;
 +    float                 readrate_catchup;
 +
++    // latest wallclock time at which packet reading resumed after a stall - used for readrate
++    int64_t               resume_wc;
++    // relative timestamp of first packet sent after the latest stall - used for readrate
++    int64_t               resume_progress;
++    // measure of how far behind packet reading is against spceified readrate
++    int64_t               lag;
++
 +    Scheduler            *sch;
 +
 +    AVPacket             *pkt_heartbeat;
@@ -1268,7 +1319,7 @@ index 00000000..7c45f139
 +#endif /* FFTOOLS_FFMPEG_DEMUX_H */
 \ No newline at end of file
 diff --git a/fftools/ffmpeg_filter.c b/fftools/ffmpeg_filter.c
-index bf5e53ef..8d944e9d 100644
+index 2bd358f..e9cd87a 100644
 --- a/fftools/ffmpeg_filter.c
 +++ b/fftools/ffmpeg_filter.c
 @@ -21,6 +21,7 @@
@@ -1279,7 +1330,7 @@ index bf5e53ef..8d944e9d 100644
  #include "graph/graphprint.h"
  
  #include "libavfilter/avfilter.h"
-@@ -46,6 +47,8 @@
+@@ -44,6 +45,8 @@
  typedef struct FilterGraphPriv {
      FilterGraph      fg;
  
@@ -1288,7 +1339,7 @@ index bf5e53ef..8d944e9d 100644
      // name used for logging
      char             log_name[32];
  
-@@ -2069,6 +2072,10 @@ static int configure_filtergraph(FilterGraph *fg, FilterGraphThread *fgt)
+@@ -2354,6 +2357,10 @@ static int configure_filtergraph(FilterGraph *fg, FilterGraphThread *fgt)
              goto fail;
      }
  
@@ -1299,7 +1350,7 @@ index bf5e53ef..8d944e9d 100644
      return 0;
  fail:
      cleanup_filtergraph(fg, fgt);
-@@ -3025,7 +3032,7 @@ static void fg_thread_uninit(FilterGraphThread *fgt)
+@@ -3434,7 +3441,7 @@ static void fg_thread_uninit(FilterGraphThread *fgt)
      av_freep(&fgt->eof_in);
      av_freep(&fgt->eof_out);
  
@@ -1310,7 +1361,7 @@ index bf5e53ef..8d944e9d 100644
  }
 diff --git a/fftools/ffmpeg_json.c b/fftools/ffmpeg_json.c
 new file mode 100644
-index 00000000..e101560f
+index 0000000..e101560
 --- /dev/null
 +++ b/fftools/ffmpeg_json.c
 @@ -0,0 +1,857 @@
@@ -2173,7 +2224,7 @@ index 00000000..e101560f
 +}
 diff --git a/fftools/ffmpeg_json.h b/fftools/ffmpeg_json.h
 new file mode 100644
-index 00000000..becf6b7f
+index 0000000..becf6b7
 --- /dev/null
 +++ b/fftools/ffmpeg_json.h
 @@ -0,0 +1,16 @@
@@ -2194,10 +2245,10 @@ index 00000000..becf6b7f
 +
 +#endif /* FFTOOLS_FFMPEG_JSON_H */
 diff --git a/fftools/ffmpeg_mux.c b/fftools/ffmpeg_mux.c
-index 25f66dd1..9e0d0f7e 100644
+index a6991af..5e99f06 100644
 --- a/fftools/ffmpeg_mux.c
 +++ b/fftools/ffmpeg_mux.c
-@@ -43,7 +43,7 @@ typedef struct MuxThreadContext {
+@@ -44,7 +44,7 @@ typedef struct MuxThreadContext {
      AVPacket *fix_sub_duration_pkt;
  } MuxThreadContext;
  
@@ -2206,7 +2257,7 @@ index 25f66dd1..9e0d0f7e 100644
  {
      return (Muxer*)of;
  }
-@@ -226,8 +226,51 @@ static int write_packet(Muxer *mux, OutputStream *ost, AVPacket *pkt)
+@@ -220,8 +220,51 @@ static int write_packet(Muxer *mux, OutputStream *ost, AVPacket *pkt)
          goto fail;
  
      ms->data_size_mux += pkt->size;
@@ -2259,14 +2310,13 @@ index 25f66dd1..9e0d0f7e 100644
  
      if (ms->stats.io)
 diff --git a/fftools/ffmpeg_mux.h b/fftools/ffmpeg_mux.h
-index 4ca8ab73..56cf5b97 100644
+index 3d6686d..67f0ad7 100644
 --- a/fftools/ffmpeg_mux.h
 +++ b/fftools/ffmpeg_mux.h
-@@ -81,6 +81,18 @@ typedef struct MuxStream {
-     int             copy_initial_nonkeyframes;
+@@ -82,6 +82,18 @@ typedef struct MuxStream {
      int             copy_prior_start;
      int             streamcopy_started;
-+
+ 
 +    uint64_t        nb_packets;
 +    uint64_t        nb_keyframes;
 +    // number of frames/samples sent to the encoder
@@ -2278,9 +2328,10 @@ index 4ca8ab73..56cf5b97 100644
 +    int64_t         nsamples_average;
 +    double          sum_framerate, min_framerate, max_framerate, avg_framerate;
 +    double          sum_gopsize, min_gopsize, max_gopsize, avg_gopsize;
- #if FFMPEG_OPT_VSYNC_DROP
-     int             ts_drop;
- #endif
++
+     AVRational      frame_rate;
+     AVRational      max_frame_rate;
+     int             force_fps;
 @@ -122,6 +134,7 @@ typedef struct Muxer {
  } Muxer;
  
@@ -2290,7 +2341,7 @@ index 4ca8ab73..56cf5b97 100644
  static inline MuxStream *ms_from_ost(OutputStream *ost)
  {
 diff --git a/fftools/ffmpeg_opt.c b/fftools/ffmpeg_opt.c
-index d714a152..af97413f 100644
+index 265bfba..b16f0d7 100644
 --- a/fftools/ffmpeg_opt.c
 +++ b/fftools/ffmpeg_opt.c
 @@ -28,7 +28,9 @@
@@ -2303,7 +2354,7 @@ index d714a152..af97413f 100644
  #include "cmdutils.h"
  #include "opt_common.h"
  
-@@ -71,6 +73,7 @@ int debug_ts          = 0;
+@@ -68,6 +70,7 @@ int debug_ts          = 0;
  int exit_on_error     = 0;
  int abort_on_flags    = 0;
  int print_stats       = -1;
@@ -2311,7 +2362,7 @@ index d714a152..af97413f 100644
  int stdin_interaction = 1;
  float max_error_rate  = 2.0/3;
  char *filter_nbthreads;
-@@ -1758,6 +1761,9 @@ const OptionDef options[] = {
+@@ -1779,6 +1782,9 @@ const OptionDef options[] = {
      { "stats",               OPT_TYPE_BOOL, 0,
          { &print_stats },
          "print progress report during encoding", },
@@ -2322,19 +2373,19 @@ index d714a152..af97413f 100644
          { .func_arg = opt_stats_period },
          "set the period at which ffmpeg updates stats and -progress output", "time" },
 diff --git a/fftools/ffmpeg_sched.c b/fftools/ffmpeg_sched.c
-index 31803675..301855e8 100644
+index e9b57ed..3e5e289 100644
 --- a/fftools/ffmpeg_sched.c
 +++ b/fftools/ffmpeg_sched.c
-@@ -436,7 +436,7 @@ static void task_init(Scheduler *sch, SchTask *task, enum SchedulerNodeType type
+@@ -437,7 +437,7 @@ static void task_init(Scheduler *sch, SchTask *task, enum SchedulerNodeType type
  
- static int64_t trailing_dts(const Scheduler *sch, int count_finished)
+ static int64_t trailing_dts(const Scheduler *sch)
  {
 -    int64_t min_dts = INT64_MAX;
 +    int64_t max_dts = INT64_MIN;
  
      for (unsigned i = 0; i < sch->nb_mux; i++) {
          const SchMux *mux = &sch->mux[i];
-@@ -449,11 +449,11 @@ static int64_t trailing_dts(const Scheduler *sch, int count_finished)
+@@ -450,11 +450,11 @@ static int64_t trailing_dts(const Scheduler *sch)
              if (ms->last_dts == AV_NOPTS_VALUE)
                  return AV_NOPTS_VALUE;
  
@@ -2347,9 +2398,9 @@ index 31803675..301855e8 100644
 +    return max_dts == INT64_MIN ? AV_NOPTS_VALUE : max_dts;
  }
  
- void sch_free(Scheduler **psch)
+ static int64_t progressing_dts(const Scheduler *sch, int count_finished)
 diff --git a/libavformat/fifo.c b/libavformat/fifo.c
-index e66002b9..f30ba292 100644
+index bb9c79e..1493d79 100644
 --- a/libavformat/fifo.c
 +++ b/libavformat/fifo.c
 @@ -38,6 +38,9 @@ typedef struct FifoContext {
@@ -2362,7 +2413,7 @@ index e66002b9..f30ba292 100644
      char *format;
      AVDictionary *format_options;
  
-@@ -377,6 +380,8 @@ static int fifo_thread_attempt_recovery(FifoThreadContext *ctx, FifoMessage *msg
+@@ -380,6 +383,8 @@ static int fifo_thread_attempt_recovery(FifoThreadContext *ctx, FifoMessage *msg
      }
  
      ctx->recovery_nr++;
@@ -2371,7 +2422,7 @@ index e66002b9..f30ba292 100644
  
      if (fifo->max_recovery_attempts) {
          av_log(avf, AV_LOG_VERBOSE, "Recovery attempt #%d/%d\n",
-@@ -394,11 +399,13 @@ static int fifo_thread_attempt_recovery(FifoThreadContext *ctx, FifoMessage *msg
+@@ -397,11 +402,13 @@ static int fifo_thread_attempt_recovery(FifoThreadContext *ctx, FifoMessage *msg
          if (is_recoverable(fifo, ret)) {
              return fifo_thread_process_recovery_failure(ctx, pkt, ret);
          } else {
@@ -2386,7 +2437,7 @@ index e66002b9..f30ba292 100644
  
      return 0;
 diff --git a/libavformat/tee.c b/libavformat/tee.c
-index 0bac4fa2..820cf7a6 100644
+index 9407800..859049b 100644
 --- a/libavformat/tee.c
 +++ b/libavformat/tee.c
 @@ -49,6 +49,9 @@ typedef struct {
@@ -2419,7 +2470,7 @@ index 0bac4fa2..820cf7a6 100644
      AVFormatContext *avf2 = NULL;
      int stream_count;
      int fullret;
-@@ -185,6 +190,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
+@@ -187,6 +192,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
      } while (0)
  
      STEAL_OPTION("f", format);
@@ -2427,7 +2478,7 @@ index 0bac4fa2..820cf7a6 100644
      STEAL_OPTION("select", select);
      PROCESS_OPTION("onfail",
                     parse_slave_failure_policy_option(value, tee_slave),
-@@ -203,6 +209,9 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
+@@ -205,6 +211,9 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
          av_dict_set(&options, entry->key, NULL, 0);
      }
  
@@ -2437,7 +2488,7 @@ index 0bac4fa2..820cf7a6 100644
      if (tee_slave->use_fifo) {
  
          if (options) {
-@@ -233,6 +242,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
+@@ -235,6 +244,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
                                           tee_slave->use_fifo ? "fifo" :format, filename);
      if (ret < 0)
          goto end;
@@ -2445,7 +2496,7 @@ index 0bac4fa2..820cf7a6 100644
      tee_slave->avf = avf2;
      av_dict_copy(&avf2->metadata, avf->metadata, 0);
      avf2->opaque   = avf->opaque;
-@@ -398,6 +408,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
+@@ -408,6 +418,7 @@ static int open_slave(AVFormatContext *avf, char *slave, TeeSlave *tee_slave)
  
  end:
      av_free(format);
@@ -2453,7 +2504,3 @@ index 0bac4fa2..820cf7a6 100644
      av_free(select);
      av_dict_free(&options);
      av_dict_free(&bsf_options);
-
-base-commit: 7554b350cbf75dded6e86faddd62eb30c2470678
--- 
-2.50.1 (Apple Git-155)
