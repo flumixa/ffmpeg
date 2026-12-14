@@ -120,6 +120,7 @@ cd "$SRC_DIR"
   --enable-dxva2 \
   --enable-mediafoundation \
   --enable-amf \
+  --disable-indev=vfwcap \
   --disable-ffplay \
   --disable-doc \
   --disable-debug
@@ -132,6 +133,13 @@ make -j"${JOBS}"
 # ---------------------------------------------------------------------------
 echo "==> Linkage report"
 ldd ./ffmpeg.exe ./ffprobe.exe
+# Video for Windows (AVICAP32, MSVFW32) isn't on Windows Server without the
+# Desktop Experience, and an exe importing it doesn't start there
+# (0xC0000135). Only the vfwcap capture device needs it, disabled above.
+if ldd ./ffmpeg.exe ./ffprobe.exe | grep -Ei '^[[:space:]]*(avicap32|msvfw32)\.dll'; then
+  echo "build-windows: the exes import Video for Windows (above)" >&2
+  exit 1
+fi
 
 echo "==> Packaging"
 # ffprobe.exe is built alongside ffmpeg.exe by the same `make` invocation
