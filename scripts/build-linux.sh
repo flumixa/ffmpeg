@@ -11,11 +11,15 @@
 # has. Only glibc comes from the system; it doesn't work bundled, and a
 # fully static glibc binary breaks NSS/getaddrinfo.
 #
+# dav1d is the exception: FFmpeg 9.1 needs dav1d 1.0.0 or later and Ubuntu
+# 22.04 has 0.9.2, so it is built here from its release tarball and linked
+# statically.
+#
 # Run inside an ubuntu:22.04 container. The release workflow does this
 # via `container:` on a GitHub-hosted Linux runner.
 #
 # Usage:
-#   FFMPEG_VERSION=8.0.1 BUILD_COMMIT=abc123 ./scripts/build-linux.sh
+#   FFMPEG_VERSION=9.1 BUILD_COMMIT=abc123 ./scripts/build-linux.sh
 #
 # Outputs:
 #   dist/ffmpeg-${FFMPEG_VERSION}-linux-amd64.tar.gz
@@ -26,7 +30,7 @@
 
 set -euo pipefail
 
-: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 8.0.1)}"
+: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 9.1)}"
 : "${BUILD_COMMIT:=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 : "${BUILD_DATE:=$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
 : "${JOBS:=$(nproc 2>/dev/null || echo 4)}"
@@ -50,6 +54,7 @@ APT_TOOLS=(
   autoconf automake bash binutils build-essential cmake coreutils
   curl ca-certificates diffutils file g++ gcc git libtool make nasm
   patch patchelf pkg-config tar yasm
+  meson ninja-build xz-utils
 )
 # Libraries ffmpeg is built against; SOURCE.txt lists them.
 APT_LIBS=(
@@ -59,11 +64,32 @@ APT_LIBS=(
   libx264-dev libx265-dev
   libvpx-dev
   libmp3lame-dev libopus-dev libvorbis-dev libogg-dev
-  libdav1d-dev libaom-dev
+  libaom-dev
   libxcb1-dev
   libbrotli-dev
 )
 apt-get install -y --no-install-recommends "${APT_TOOLS[@]}" "${APT_LIBS[@]}"
+
+# dav1d from its release tarball (see the top of this file), linked statically:
+# its prefix holds only libdav1d.a. SOURCE.txt names the tarball.
+DAV1D_VERSION=1.5.5
+DAV1D_SHA256=ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+DAV1D_URL="https://downloads.videolan.org/pub/videolan/dav1d/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.xz"
+DAV1D_PREFIX="${WORK}/dav1d-${DAV1D_VERSION}-install"
+
+if [ ! -f "${DAV1D_PREFIX}/lib/pkgconfig/dav1d.pc" ]; then
+  echo "==> Building dav1d ${DAV1D_VERSION}"
+  DAV1D_TAR="${WORK}/dav1d-${DAV1D_VERSION}.tar.xz"
+  curl -fsSL "$DAV1D_URL" -o "$DAV1D_TAR"
+  echo "${DAV1D_SHA256}  ${DAV1D_TAR}" | sha256sum -c -
+  rm -rf "${WORK}/dav1d-${DAV1D_VERSION}"
+  tar -xJ -C "$WORK" -f "$DAV1D_TAR"
+  meson setup "${WORK}/dav1d-${DAV1D_VERSION}/build" "${WORK}/dav1d-${DAV1D_VERSION}" \
+    --prefix="$DAV1D_PREFIX" --libdir=lib --buildtype=release \
+    --default-library=static -Denable_tools=false -Denable_tests=false
+  ninja -C "${WORK}/dav1d-${DAV1D_VERSION}/build" install
+fi
+export PKG_CONFIG_PATH="${DAV1D_PREFIX}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
 
 # ---------------------------------------------------------------------------
 # 2. Download ffmpeg source and apply patches
@@ -211,6 +237,9 @@ cp "${SRC_DIR}/COPYING.GPLv3" "$PKG/"
   echo "(sources: apt-get source <source package>, https://launchpad.net/ubuntu/+source/<source package>):"
   # shellcheck disable=SC2016 # dpkg-query format, not shell expansion
   dpkg-query -W -f='${Package} ${Version} (source package: ${source:Package})\n' "${APT_LIBS[@]}" "${RUNTIME_PKGS[@]}" | sort -u
+  echo
+  echo "Built from its release tarball and linked statically:"
+  echo "dav1d ${DAV1D_VERSION}: ${DAV1D_URL} (sha256 ${DAV1D_SHA256})"
 } | sh "${REPO_ROOT}/scripts/source-info.sh" "$PKG/SOURCE.txt"
 
 sh "${REPO_ROOT}/scripts/check-build.sh" "$PKG/ffmpeg"
