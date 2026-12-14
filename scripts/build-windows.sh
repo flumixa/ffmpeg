@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 #
-# Build a static ffmpeg.exe for Windows x64 using MSYS2/MinGW64.
+# Build ffmpeg.exe + ffprobe.exe for Windows x64 using MSYS2/MinGW64.
 #
 # Run inside an MSYS2 MINGW64 shell (the GitHub Actions msys2/setup-msys2
-# action provides this). All third-party libraries are statically linked;
-# the resulting .exe depends only on KERNEL32/USER32/etc. (Windows system DLLs).
+# action provides this). The exes link the third-party libraries as DLLs
+# from MSYS2; those DLLs go next to them in the package, where Windows looks
+# first, so it needs nothing beyond Windows' own DLLs.
 #
 # Usage:
 #   FFMPEG_VERSION=8.0.1 BUILD_COMMIT=abc123 ./scripts/build-windows.sh
 #
 # Outputs:
-#   dist/ffmpeg-${FFMPEG_VERSION}-windows-x64.zip: ffmpeg.exe, ffprobe.exe, COPYING.GPLv3, SOURCE.txt
+#   dist/ffmpeg-${FFMPEG_VERSION}-windows-x64.zip: ffmpeg.exe, ffprobe.exe, the MSYS2
+#   DLLs they load, COPYING.GPLv3, SOURCE.txt
 
 set -euo pipefail
 
@@ -42,8 +44,7 @@ PACMAN_TOOLS=(
   mingw-w64-x86_64-nasm
   mingw-w64-x86_64-cmake
 )
-# Static deps from MSYS2/MinGW64 repos. MSYS2 ships static (.a) variants of
-# all these libraries via the same package. SOURCE.txt lists them.
+# Libraries ffmpeg is built against; SOURCE.txt lists them.
 PACMAN_LIBS=(
   mingw-w64-x86_64-x264
   mingw-w64-x86_64-x265
@@ -129,25 +130,54 @@ make -j"${JOBS}"
 # ---------------------------------------------------------------------------
 # 4. Package
 # ---------------------------------------------------------------------------
+echo "==> Linkage report"
+ldd ./ffmpeg.exe ./ffprobe.exe
+
 echo "==> Packaging"
 # ffprobe.exe is built alongside ffmpeg.exe by the same `make` invocation
 # (configure leaves it enabled by default). Both go into the package — the
 # Wails desktop app uses ffprobe for media metadata extraction.
 strip ffmpeg.exe ffprobe.exe
-cp ffmpeg.exe ffprobe.exe "${DIST}/${PKG_NAME}/"
+PKG="${DIST}/${PKG_NAME}"
+rm -f "$PKG"/*.dll
+cp ffmpeg.exe ffprobe.exe "$PKG/"
 
-"${DIST}/${PKG_NAME}/ffmpeg.exe"  -version > "${DIST}/${PKG_NAME}/ffmpeg.version.txt"  2>&1 || true
-"${DIST}/${PKG_NAME}/ffprobe.exe" -version > "${DIST}/${PKG_NAME}/ffprobe.version.txt" 2>&1 || true
+# The MSYS2 DLLs the exes load, their dependencies included (ldd lists the
+# whole tree), go next to them: the linker takes a library's DLL import
+# library over its static archive, and a user's machine has no MSYS2.
+# Windows' own DLLs stay the system's.
+BUNDLED=()
+while read -r name path; do
+  cp "$path" "$PKG/$name"
+  BUNDLED+=("$path")
+done < <(ldd ./ffmpeg.exe ./ffprobe.exe | awk '$2 == "=>" && $3 ~ /^\/mingw64\// {print $1, $3}' | sort -u)
+echo "    bundled ${#BUNDLED[@]} DLLs"
+
+echo "==> Linkage of the package"
+ldd "$PKG/ffmpeg.exe" "$PKG/ffprobe.exe"
+# Windows looks in the exe's folder first, so a bundled DLL resolves there;
+# one still resolving to MSYS2 (or not at all) is missing on a user's machine.
+if ldd "$PKG/ffmpeg.exe" "$PKG/ffprobe.exe" | grep -E '=> /(mingw64|usr)/|\?\?\?|not found'; then
+  echo "build-windows: the package needs DLLs it doesn't carry (above)" >&2
+  exit 1
+fi
+
+"$PKG/ffmpeg.exe"  -version > "$PKG/ffmpeg.version.txt"  2>&1 || true
+"$PKG/ffprobe.exe" -version > "$PKG/ffprobe.version.txt" 2>&1 || true
+
+# The packages the bundled DLLs come from.
+mapfile -t RUNTIME_PKGS < <(pacman -Qqo "${BUNDLED[@]}" | sort -u)
 
 # Licence and where to get the corresponding source (GPL version 3).
-cp "${SRC_DIR}/COPYING.GPLv3" "${DIST}/${PKG_NAME}/"
+cp "${SRC_DIR}/COPYING.GPLv3" "$PKG/"
 {
-  echo "MSYS2 MINGW64 packages and their dependencies, linked statically"
+  echo "MSYS2 MINGW64 packages ffmpeg is built against, and those whose DLLs are"
+  echo "bundled next to the exes"
   echo "(sources: https://packages.msys2.org, recipes: https://github.com/msys2/MINGW-packages):"
-  pacman -Q "${PACMAN_LIBS[@]}"
-} | sh "${REPO_ROOT}/scripts/source-info.sh" "${DIST}/${PKG_NAME}/SOURCE.txt"
+  pacman -Q "${PACMAN_LIBS[@]}" "${RUNTIME_PKGS[@]}" | sort -u
+} | sh "${REPO_ROOT}/scripts/source-info.sh" "$PKG/SOURCE.txt"
 
-sh "${REPO_ROOT}/scripts/check-build.sh" "${DIST}/${PKG_NAME}/ffmpeg.exe"
+sh "${REPO_ROOT}/scripts/check-build.sh" "$PKG/ffmpeg.exe"
 
 ( cd "$DIST" && \
   if command -v zip >/dev/null 2>&1; then
