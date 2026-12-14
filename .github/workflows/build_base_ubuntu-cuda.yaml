@@ -19,14 +19,14 @@ jobs:
             platforms: linux/amd64
             cuda_version: "12.9.1"
             ffnvcodec_version: "12.2.72.0"
-            ffmpeg_version: "8.0.1"
+            ffmpeg_version: "9.1"
           - cuda: 13
             os: ubuntu
             os_version: "24.04"
             platforms: linux/amd64
             cuda_version: "13.1.0"
             ffnvcodec_version: "12.2.72.0"
-            ffmpeg_version: "8.0.1"
+            ffmpeg_version: "9.1"
     env:
       # Floating tag, rewritten by every release. The per-release tag extends it (scripts/image-build-meta.sh).
       IMAGE_TAG: sharapov/flumixa-base:ffmpeg${{ matrix.ffmpeg_version }}-cuda-${{ matrix.os }}${{ matrix.os_version }}-cuda${{ matrix.cuda_version }}

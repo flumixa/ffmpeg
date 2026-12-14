@@ -9,15 +9,15 @@
 #   1. Point at the extracted per-arch package directories (preferred —
 #      handles every binary inside automatically):
 #
-#      FFMPEG_VERSION=8.0.1 \
-#      ARM64_DIR=/path/to/ffmpeg-8.0.1-darwin-arm64 \
-#      AMD64_DIR=/path/to/ffmpeg-8.0.1-darwin-x86_64 \
+#      FFMPEG_VERSION=9.1 \
+#      ARM64_DIR=/path/to/ffmpeg-9.1-darwin-arm64 \
+#      AMD64_DIR=/path/to/ffmpeg-9.1-darwin-x86_64 \
 #      ./scripts/lipo-universal.sh
 #
 #   2. Legacy: pass individual ffmpeg binary paths (universal package will
 #      contain only ffmpeg, no ffprobe):
 #
-#      FFMPEG_VERSION=8.0.1 \
+#      FFMPEG_VERSION=9.1 \
 #      ARM64_BIN=/path/to/arm64/ffmpeg \
 #      AMD64_BIN=/path/to/x86_64/ffmpeg \
 #      ./scripts/lipo-universal.sh

@@ -11,7 +11,7 @@
 # same approach used by evermeet.cx and BtbN macOS builds.
 #
 # Usage:
-#   FFMPEG_VERSION=8.0.1 ARCH=arm64 BUILD_COMMIT=abc123 ./scripts/build-macos.sh
+#   FFMPEG_VERSION=9.1 ARCH=arm64 BUILD_COMMIT=abc123 ./scripts/build-macos.sh
 #
 # Outputs:
 #   dist/ffmpeg-${FFMPEG_VERSION}-darwin-${ARCH}.tar.gz
@@ -21,7 +21,7 @@
 
 set -euo pipefail
 
-: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 8.0.1)}"
+: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 9.1)}"
 : "${ARCH:=$(uname -m)}"
 : "${BUILD_COMMIT:=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 : "${BUILD_DATE:=$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"

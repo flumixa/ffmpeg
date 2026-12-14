@@ -6,16 +6,16 @@ on:
       ffmpeg_version:
         description: "ffmpeg version (must match patches in contrib/)"
         required: true
-        default: "8.0.1"
+        default: "9.1"
   workflow_call:
     inputs:
       ffmpeg_version:
         type: string
         required: false
-        default: "8.0.1"
+        default: "9.1"
   push:
     branches:
-      - "8.0"
+      - "9.1"
     paths:
       - "scripts/build-windows.sh"
       - "scripts/check-build.sh"
@@ -28,7 +28,7 @@ jobs:
     name: build (x64)
     runs-on: windows-latest
     env:
-      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.0.1' }}
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.1' }}
     defaults:
       run:
         shell: msys2 {0}

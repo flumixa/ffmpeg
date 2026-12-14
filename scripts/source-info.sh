@@ -3,7 +3,7 @@
 # (GPL version 3, section 6). Every release archive and Docker image carries it
 # next to COPYING.GPLv3; the source archive of each release carries it too.
 #
-# Usage: FFMPEG_VERSION=8.0.1 BUILD_COMMIT=abc1234 source-info.sh OUT_FILE < libraries
+# Usage: FFMPEG_VERSION=9.1 BUILD_COMMIT=abc1234 source-info.sh OUT_FILE < libraries
 # stdin: the third-party libraries of this build as the caller lists them
 #        (package manager, names, versions, where their sources are). May be empty.
 set -eu

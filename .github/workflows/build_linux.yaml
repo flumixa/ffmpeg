@@ -11,16 +11,16 @@ on:
       ffmpeg_version:
         description: "ffmpeg version (must match patches in contrib/)"
         required: true
-        default: "8.0.1"
+        default: "9.1"
   workflow_call:
     inputs:
       ffmpeg_version:
         type: string
         required: false
-        default: "8.0.1"
+        default: "9.1"
   push:
     branches:
-      - "8.0"
+      - "9.1"
     paths:
       - "scripts/build-linux.sh"
       - "scripts/check-build.sh"
@@ -35,7 +35,7 @@ jobs:
     container:
       image: ubuntu:22.04
     env:
-      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.0.1' }}
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.1' }}
     steps:
       - name: Install git for checkout action
         # actions/checkout needs git inside the container; ca-certs for the
@@ -95,7 +95,7 @@ jobs:
     container:
       image: ${{ matrix.image }}
     env:
-      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.0.1' }}
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.1' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

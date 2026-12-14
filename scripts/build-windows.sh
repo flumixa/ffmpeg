@@ -8,7 +8,7 @@
 # first, so it needs nothing beyond Windows' own DLLs.
 #
 # Usage:
-#   FFMPEG_VERSION=8.0.1 BUILD_COMMIT=abc123 ./scripts/build-windows.sh
+#   FFMPEG_VERSION=9.1 BUILD_COMMIT=abc123 ./scripts/build-windows.sh
 #
 # Outputs:
 #   dist/ffmpeg-${FFMPEG_VERSION}-windows-x64.zip: ffmpeg.exe, ffprobe.exe, the MSYS2
@@ -16,7 +16,7 @@
 
 set -euo pipefail
 
-: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 8.0.1)}"
+: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 9.1)}"
 : "${BUILD_COMMIT:=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 : "${BUILD_DATE:=$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
 : "${JOBS:=$(nproc 2>/dev/null || echo 4)}"

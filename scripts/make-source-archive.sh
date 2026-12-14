@@ -5,7 +5,7 @@
 # attaches it to every GitHub Release.
 #
 # Usage:
-#   FFMPEG_VERSION=8.0.1 ./scripts/make-source-archive.sh
+#   FFMPEG_VERSION=9.1 ./scripts/make-source-archive.sh
 #
 # Output: dist/ffmpeg-${FFMPEG_VERSION}-flumixa-src.tar.gz, containing
 #   ffmpeg-${FFMPEG_VERSION}/  FFmpeg source, patches applied
@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 8.0.1)}"
+: "${FFMPEG_VERSION:?FFMPEG_VERSION required (e.g. 9.1)}"
 : "${BUILD_COMMIT:=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 export FFMPEG_VERSION BUILD_COMMIT
 

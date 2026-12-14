@@ -4,8 +4,8 @@
 #   BUILD_DATE, BUILD_COMMIT  passed to the Dockerfile as build args; they end up in
 #                             --extra-version, so `ffmpeg -buildconf` shows the build commit.
 #   RELEASE_TAG               on a tag push only: the per-release image tag, e.g.
-#                             sharapov/flumixa-base:ffmpeg8.0.1-alpine3.23.2-flumixa-6
-#                             for git tag v8.0.1-flumixa-6. Every release rewrites the
+#                             sharapov/flumixa-base:ffmpeg9.1-alpine3.23.2-flumixa-1
+#                             for git tag v9.1-flumixa-1. Every release rewrites the
 #                             floating tags (IMAGE_TAG, *-latest); this one is never
 #                             rewritten, so consumers pin it.
 #

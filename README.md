@@ -9,7 +9,7 @@ FFmpeg base image for [flumixa](https://github.com/flumixa).
 [![macos](https://github.com/flumixa/ffmpeg/actions/workflows/build_macos.yaml/badge.svg)](https://github.com/flumixa/ffmpeg/actions/workflows/build_macos.yaml)
 [![windows](https://github.com/flumixa/ffmpeg/actions/workflows/build_windows.yaml/badge.svg)](https://github.com/flumixa/ffmpeg/actions/workflows/build_windows.yaml)
 
-Branch: 8.0
+Branch: 9.1
 
 ## Config:
 
@@ -46,10 +46,10 @@ _Additional information can be found in the Dockerfiles._
 | docker.io/sharapov/flumixa-base:ffmpeg-cuda13.1.0-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
 | docker.io/sharapov/flumixa-base:ffmpeg-vaapi-latest      | Ubuntu 24.04  | linux/amd64                              | Intel VAAPI                                 |
 
-These tags, and the versioned ones like `ffmpeg8.0.1-alpine3.23.2`, are rewritten by every release.
+These tags, and the versioned ones like `ffmpeg9.1-alpine3.23.2`, are rewritten by every release.
 To pin a build, use its per-release tag, which is never rewritten: the versioned tag plus the
-release name, e.g. `ffmpeg8.0.1-alpine3.23.2-flumixa-6` for release `v8.0.1-flumixa-6`
-(published from `v8.0.1-flumixa-6` on). Add the digest (`tag@sha256:…`) to be fully safe.
+release name, e.g. `ffmpeg9.1-alpine3.23.2-flumixa-1` for release `v9.1-flumixa-1`.
+Add the digest (`tag@sha256:…`) to be fully safe.
 
 More tags: https://hub.docker.com/repository/docker/sharapov/flumixa-base/general
 
@@ -85,7 +85,7 @@ Args:
 
 ### Releasing
 
-Push a tag like `v8.0.1-flumixa-1` to trigger the release workflow,
+Push a tag like `v9.1-flumixa-1` to trigger the release workflow,
 which runs the macOS, Windows and Linux builds in parallel and publishes
 the artifacts to a GitHub Release. The same tag rebuilds all Docker images
 and publishes them under the floating tags and the per-release tag (see above).
@@ -93,8 +93,8 @@ The tag must start with `v<ffmpeg version>-`, matching the version the image
 workflows build, and its per-release image tags must not exist yet.
 
 ```sh
-$ git tag v8.0.1-flumixa-1
-$ git push origin v8.0.1-flumixa-1
+$ git tag v9.1-flumixa-1
+$ git push origin v9.1-flumixa-1
 ```
 
 Running an image workflow (`build_base_*.yaml`) by hand is a test build: it builds
