@@ -1,10 +1,9 @@
 name: "base:ffmpeg-linux"
 
-# Builds a partially-static ffmpeg + ffprobe for Linux x86_64. Built on
-# Ubuntu 22.04 (glibc 2.35), with libgcc/libstdc++ linked statically and
-# all third-party codec libs (x264, x265, aom, dav1d, ...) baked in.
-# The only runtime dependency is glibc — works on any Linux desktop with
-# glibc 2.31+ (Debian 11+, Ubuntu 20.04+, Fedora 33+, RHEL 9+).
+# Builds ffmpeg + ffprobe for Linux x86_64 on Ubuntu 22.04 (glibc 2.35),
+# with the shared libraries they load bundled in lib/ (scripts/build-linux.sh).
+# The only runtime dependency is glibc 2.35+ (Debian 12+, Ubuntu 22.04+,
+# Fedora 36+); the verify job runs the package on current distros to prove it.
 
 on:
   workflow_dispatch:
@@ -76,3 +75,46 @@ jobs:
           name: ffmpeg-${{ env.FFMPEG_VERSION }}-linux-amd64
           path: dist/ffmpeg-${{ env.FFMPEG_VERSION }}-linux-amd64.tar.gz
           retention-days: 14
+
+  # The smoke test above runs where the package was built, which has every
+  # library it links. Here it runs where it is used: distros with other
+  # library versions and none of the build's packages installed. A release
+  # (release.yaml) waits for this job too.
+  verify:
+    name: run on ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:trixie-slim
+          - ubuntu:24.04
+          - fedora:latest
+          - archlinux:latest
+    container:
+      image: ${{ matrix.image }}
+    env:
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.0.1' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-${{ env.FFMPEG_VERSION }}-linux-amd64
+
+      - name: Run the package
+        run: |
+          # Minimal images may lack tar, gzip or awk (check-build.sh); nothing
+          # else is installed, so no library the package needs comes along.
+          if ! command -v tar >/dev/null 2>&1 || ! command -v gzip >/dev/null 2>&1 || ! command -v awk >/dev/null 2>&1; then
+            if command -v dnf >/dev/null 2>&1; then dnf -y -q install tar gzip gawk
+            elif command -v pacman >/dev/null 2>&1; then pacman -Sy --noconfirm tar gzip gawk
+            else apt-get update -qq && apt-get install -y -qq tar gzip gawk; fi
+          fi
+          tar -xzf "ffmpeg-${FFMPEG_VERSION}-linux-amd64.tar.gz"
+          pkg="ffmpeg-${FFMPEG_VERSION}-linux-amd64"
+          sh scripts/check-build.sh "./$pkg/ffmpeg"
+          "./$pkg/ffprobe" -hide_banner -version | head -1

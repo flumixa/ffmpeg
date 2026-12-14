@@ -92,11 +92,17 @@ echo "==> Configuring"
 
 cd "$SRC_DIR"
 
+# `-static`: MSYS2 packages ship each library as libfoo.a and as the DLL
+# import library libfoo.dll.a, and without it the linker takes the DLL's.
+# The exe then needs DLLs that only MSYS2 has (it runs inside MSYS2, fails
+# with 0xC0000135 anywhere else). --pkg-config-flags=--static adds the
+# libraries' own dependencies to the link.
 ./configure \
   --prefix="${WORK}/install" \
   --extra-version="flumixa-${BUILD_COMMIT}-${BUILD_DATE}" \
   --pkg-config-flags="--static" \
   --extra-cflags="-O2" \
+  --extra-ldflags="-static" \
   --extra-libs="-lpthread -lm -lz -lws2_32 -lcrypt32" \
   --enable-static \
   --disable-shared \
@@ -129,6 +135,15 @@ make -j"${JOBS}"
 # ---------------------------------------------------------------------------
 # 4. Package
 # ---------------------------------------------------------------------------
+echo "==> Linkage report"
+ldd ./ffmpeg.exe ./ffprobe.exe
+# Only Windows' own DLLs may remain: anything MSYS2 provides (/mingw64,
+# /usr/bin) or that isn't found is missing on a user's machine.
+if ldd ./ffmpeg.exe ./ffprobe.exe | grep -Ei '=> /(mingw64|usr)/|not found'; then
+  echo "build-windows: the exes need DLLs that only MSYS2 provides (above)" >&2
+  exit 1
+fi
+
 echo "==> Packaging"
 # ffprobe.exe is built alongside ffmpeg.exe by the same `make` invocation
 # (configure leaves it enabled by default). Both go into the package — the

@@ -86,6 +86,18 @@ jobs:
           ./dist/ffmpeg-${{ env.FFMPEG_VERSION }}-windows-x64/ffprobe.exe -version
           ./dist/ffmpeg-${{ env.FFMPEG_VERSION }}-windows-x64/ffmpeg.exe  -buildconf
 
+      # The smoke test above runs in the MSYS2 shell, whose PATH has every DLL
+      # MSYS2 installed. A user's machine has only Windows' own.
+      - name: Run outside MSYS2
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $dir = "dist\ffmpeg-$env:FFMPEG_VERSION-windows-x64"
+          foreach ($exe in "ffmpeg.exe", "ffprobe.exe") {
+            & "$dir\$exe" -hide_banner -version | Select-Object -First 1
+            if ($LASTEXITCODE -ne 0) { throw "$exe doesn't run outside MSYS2 (exit $LASTEXITCODE)" }
+          }
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
