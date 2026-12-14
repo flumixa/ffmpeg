@@ -1,6 +1,6 @@
 # Patches
 
-FFmpeg patches.
+FFmpeg patches. Every build applies them in the order listed in `series`; a new patch must be added there.
 
 ## HLS
 
