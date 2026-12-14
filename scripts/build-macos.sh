@@ -122,6 +122,7 @@ LDFLAGS="-arch ${ARCH} -mmacosx-version-min=11.0 -L${BREW_PREFIX}/lib"
   --enable-videotoolbox \
   --enable-audiotoolbox \
   --disable-ffplay \
+  --disable-libcurl \
   --disable-doc \
   --disable-debug
 

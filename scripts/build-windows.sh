@@ -121,6 +121,7 @@ cd "$SRC_DIR"
   --enable-mediafoundation \
   --enable-amf \
   --disable-ffplay \
+  --disable-libcurl \
   --disable-doc \
   --disable-debug
 

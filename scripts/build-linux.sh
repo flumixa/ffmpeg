@@ -148,6 +148,7 @@ cd "$SRC_DIR"
   --enable-libdav1d \
   --enable-libaom \
   --disable-ffplay \
+  --disable-libcurl \
   --disable-doc \
   --disable-debug
 

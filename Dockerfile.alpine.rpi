@@ -92,6 +92,7 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   --enable-libxcb \
   --disable-ffplay \
   --disable-debug \
+  --disable-libcurl \
   --disable-doc \
   --disable-shared && \
   make -j$(nproc) && \

@@ -103,6 +103,7 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   --disable-ffplay \
   --disable-ffprobe \
   --disable-debug \
+  --disable-libcurl \
   --disable-doc && \
   make -j$(nproc) && \
   make install && \
