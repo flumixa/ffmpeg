@@ -24,6 +24,7 @@ RUN apt-get update -y && \
   cmake \
   yasm \
   build-essential \
+  clang \
   libtool \
   autoconf \
   libv4l-dev \
@@ -41,7 +42,6 @@ RUN apt-get update -y && \
   libfreetype-dev \
   libsrt-openssl-dev \
   libxml2-dev \
-  libfdk-aac-dev \
   libharfbuzz-dev \
   libxml2-dev \
   libxcb1-dev \
@@ -62,16 +62,17 @@ RUN mkdir -p /dist && cd /dist && \
 
 COPY ./contrib /contrib
 
+# CUDA filters are compiled by clang (--enable-cuda-llvm): FFmpeg's configure counts
+# cuda-nvcc and libnpp as nonfree, and this image is distributed under GPL version 3.
 RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
-  patch -p1 < /contrib/ffmpeg-jsonstats.patch && \
-  patch -p1 < /contrib/ffmpeg-hls.patch && \
+  while read -r p; do patch -p1 < "/contrib/$p" || exit 1; done < /contrib/series && \
   ./configure \
   --extra-version="flumixa-${BUILD_COMMIT}-${BUILD_DATE}" \
   --extra-libs="-lpthread -lxml2 -lm -lz -lsupc++ -lstdc++ -lssl -lcrypto -lc -ldl -lcurl" \
   --prefix="${SRC}" \
   --extra-cflags=-I/usr/local/cuda/include \
   --extra-ldflags=-L/usr/local/cuda/lib64 \
-  --enable-nonfree \
+  --nvccflags="--cuda-gpu-arch=sm_60 -O2 --no-cuda-version-check" \
   --enable-gpl \
   --enable-version3 \
   --enable-postproc \
@@ -80,11 +81,9 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   --enable-libxml2 \
   --enable-cuda \
   --enable-cuda-llvm \
-  --enable-cuda-nvcc \
   --enable-nvdec \
   --enable-nvenc \
   --enable-cuvid \
-  --enable-libnpp \
   --enable-libv4l2 \
   --enable-libfreetype \
   --enable-libharfbuzz \
@@ -94,7 +93,6 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   --enable-libx265 \
   --enable-libvpx \
   --enable-libmp3lame \
-  --enable-libfdk-aac \
   --enable-libopus \
   --enable-libvorbis \
   --enable-libdav1d \
@@ -109,6 +107,15 @@ RUN cd /dist/ffmpeg-${FFMPEG_VERSION} && \
   make install && \
   hash -r
 
+# Licence and where to get the corresponding source (GPL version 3), see /usr/share/licenses/ffmpeg.
+RUN --mount=type=bind,source=scripts,target=/scripts \
+  mkdir -p /licenses && \
+  cp /dist/ffmpeg-${FFMPEG_VERSION}/COPYING.GPLv3 /licenses/ && \
+  sh /scripts/linked-packages.sh /usr/local/bin/ffmpeg > /tmp/packages && \
+  { echo "Ubuntu 24.04 packages, shared libraries copied into this image" && \
+    echo "(sources: apt-get source <source package>, https://launchpad.net/ubuntu/+source/<source package>):" && \
+    cat /tmp/packages; } | sh /scripts/source-info.sh /licenses/SOURCE.txt
+
 RUN mkdir -p /ffmpeglibs && \
   ldd /usr/local/bin/ffmpeg | grep -o -e '/lib/[a-z0-9_]*-linux-gnu/[^ ]*' | xargs -I % cp -v % /ffmpeglibs
 
@@ -116,6 +123,12 @@ FROM $DEPLOY_IMAGE
 
 COPY --from=builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=builder /ffmpeglibs /ffmpeglibs
+
+ARG BUILD_COMMIT=unknown
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later" \
+  org.opencontainers.image.source="https://github.com/flumixa/ffmpeg" \
+  org.opencontainers.image.revision="${BUILD_COMMIT}"
+COPY --from=builder /licenses /usr/share/licenses/ffmpeg
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -130,6 +143,10 @@ RUN echo "/ffmpeglibs" > /etc/ld.so.conf.d/ffmpeg.conf && \
 
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+
+# Refuse to publish a build that is not GPL version 3 or lacks what Flumixa needs.
+RUN --mount=type=bind,source=scripts/check-build.sh,target=/tmp/check-build.sh \
+  sh /tmp/check-build.sh ffmpeg
 
 WORKDIR /tmp
 ENTRYPOINT ["/usr/local/bin/ffmpeg"]
