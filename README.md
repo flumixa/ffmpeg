@@ -41,7 +41,7 @@ _Additional information can be found in the Dockerfiles._
 | Dockerimage                                              | OS            | Plattform                                | GPU                                         |
 |----------------------------------------------------------|---------------|------------------------------------------|---------------------------------------------|
 | docker.io/sharapov/flumixa-base:ffmpeg-latest            | Alpine 3.23.2 | linux/amd64, linux/arm64, linux/arm/v7   | -                                           |
-| docker.io/sharapov/flumixa-base:ffmpeg-rpi-latest        | Alpine 3.23.2 | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/OMX/V4L2-M2M (32bit), V4L2-M2M (64bit) |
+| docker.io/sharapov/flumixa-base:ffmpeg-rpi-latest        | Alpine 3.23.2 | Raspberry Pi (linux/arm/v7, linux/arm64) | MMAL/V4L2-M2M (32bit), V4L2-M2M (64bit)     |
 | docker.io/sharapov/flumixa-base:ffmpeg-cuda12.9.1-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
 | docker.io/sharapov/flumixa-base:ffmpeg-cuda13.1.0-latest | Ubuntu 24.04  | linux/amd64                              | Nvidia Cuda                                 |
 | docker.io/sharapov/flumixa-base:ffmpeg-vaapi-latest      | Ubuntu 24.04  | linux/amd64                              | Intel VAAPI                                 |
